@@ -1,0 +1,74 @@
+=====================================================================
+DAILY SYSTEM INSPECTION REPORT
+=====================================================================
+Hostname: {{ ansible_hostname }}
+Date: {{ ansible_date_time.date }}
+Time: {{ ansible_date_time.time }}
+=====================================================================
+
+1. SYSTEM UPTIME:
+{{ uptime.stdout }}
+
+2. MEMORY USAGE:
+{{ memory.stdout }}
+
+3. DISK USAGE:
+{{ disk.stdout }}
+
+4. INODE USAGE:
+{{ inodes.stdout }}
+
+5. CPU LOAD AVERAGE:
+{{ cpu_load.stdout }}
+
+6. PENDING PACKAGE UPDATES:
+{% if package_updates.results %}
+Found {{ package_updates.results|length }} updates available
+{% for package in package_updates.results %}
+- {{ package.name }} (Current: {{ package.version }}, Available: {{ package.new_version }})
+{% endfor %}
+{% else %}
+No updates pending
+{% endif %}
+
+7. RUNNING SERVICES COUNT: {{ services.stdout_lines|length - 5 }}
+
+8. CRITICAL PROCESSES RUNNING:
+{{ critical_processes.stdout }}
+
+9. ZOMBIE PROCESSES:
+{% if zombies.stdout %}
+{{ zombies.stdout }}
+{% else %}
+No zombie processes found
+{% endif %}
+
+10. NETWORK CONNECTIONS:
+{{ network_connections.stdout }}
+
+11. CURRENTLY LOGGED IN USERS:
+{{ logged_users.stdout }}
+
+12. SECURITY LOGS (LAST 10 EVENTS):
+{% if security_logs.stdout %}
+{{ security_logs.stdout }}
+{% else %}
+No security events found
+{% endif %}
+
+13. SYSTEM ALERTS:
+{% if cpu_load.stdout.split()[0]|float > 1.0 %}
+ALERT: High CPU load detected!
+{% endif %}
+
+{% if memory.stdout_lines[1].split()[2]|replace('G','')|replace('M','')|float > 80 %}
+ALERT: High memory usage detected!
+{% endif %}
+
+{% if disk.stdout_lines[1].split()[4]|replace('%','')|int > 80 %}
+ALERT: High disk usage detected!
+{% endif %}
+
+=====================================================================
+END OF REPORT
+=====================================================================

@@ -1,0 +1,31 @@
+---
+- name: Manage Services on Nodes
+  hosts: nodes
+  become: yes
+  
+  tasks:
+    - name: Check service status
+      command: systemctl status "{{ item }}"
+      register: service_status
+      ignore_errors: yes
+      loop:
+        - httpd
+        - mariadb
+        - sshd
+        - crond
+    
+    - name: Display service status
+      debug:
+        msg: "Service {{ item.item }} status: {{ item.stdout_lines[2] if item.stdout_lines|length > 2 else 'Not found' }}"
+      loop: "{{ service_status.results }}"
+    
+    - name: Restart services if needed
+      service:
+        name: "{{ item.name }}"
+        state: "{{ item.state }}"
+        enabled: "{{ item.enabled }}"
+      loop:
+        - { name: 'httpd', state: 'restarted', enabled: 'yes' }
+        - { name: 'mariadb', state: 'restarted', enabled: 'yes' }
+        - { name: 'crond', state: 'reloaded', enabled: 'yes' }
+      when: "'running' not in service_status.results[loop.index0].stdout"

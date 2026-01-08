@@ -1,0 +1,86 @@
+---
+- name: Daily System Inspection
+  hosts: all
+  become: yes
+  vars:
+    report_dir: "/var/log/daily-inspection"
+    report_file: "inspection-{{ ansible_date_time.date }}.log"
+  
+  tasks:
+    - name: Create report directory
+      file:
+        path: "{{ report_dir }}"
+        state: directory
+        mode: 0755
+    
+    - name: Collect system information
+      block:
+        - name: Get system uptime
+          command: uptime
+          register: uptime
+        
+        - name: Get memory usage
+          command: free -h
+          register: memory
+        
+        - name: Get disk usage
+          command: df -h
+          register: disk
+        
+        - name: Get CPU load
+          command: cat /proc/loadavg
+          register: cpu_load
+        
+        - name: Get running services
+          command: systemctl list-units --type=service --state=running
+          register: services
+        
+        - name: Get last 10 security events
+          command: grep -i "failed\|error\|denied" /var/log/secure | tail -10
+          register: security_logs
+          ignore_errors: yes
+        
+        - name: Check critical processes
+          command: ps aux | grep -E "(httpd|mariadb|ssh)" | grep -v grep
+          register: critical_processes
+        
+        - name: Get network connections
+          command: netstat -tuln
+          register: network_connections
+        
+        - name: Get package updates
+          yum:
+            list: updates
+          register: package_updates
+        
+        - name: Get logged in users
+          command: who
+          register: logged_users
+        
+        - name: Check disk inodes
+          command: df -i
+          register: inodes
+        
+        - name: Check zombie processes
+          command: ps aux | awk '{if ($8=="Z") print}'
+          register: zombies
+      
+      rescue:
+        - name: Record collection error
+          debug:
+            msg: "Error collecting data for {{ ansible_hostname }}"
+    
+    - name: Generate inspection report
+      template:
+        src: templates/inspection-report.j2
+        dest: "{{ report_dir }}/{{ report_file }}"
+    
+    - name: Send report via email (simulated)
+      debug:
+        msg: |
+          Report generated at {{ report_dir }}/{{ report_file }}
+          Would send email to admin@example.com with attachment
+      
+    - name: Archive old reports (older than 30 days)
+      command: find {{ report_dir }} -name "*.log" -mtime +30 -delete
+      changed_when: false

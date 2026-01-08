@@ -1,0 +1,147 @@
+---
+- name: Deploy LAMP Stack on CentOS 7
+  hosts: webservers
+  become: yes
+  vars:
+    mysql_root_password: "MySQL@123"
+    mysql_db_name: "webapp"
+    mysql_db_user: "webuser"
+    mysql_db_password: "Web@123"
+  
+  tasks:
+    - name: Update system
+      yum:
+        name: '*'
+        state: latest
+        update_cache: yes
+    
+    - name: Install Apache
+      yum:
+        name: httpd
+        state: present
+    
+    - name: Start and enable Apache
+      service:
+        name: httpd
+        state: started
+        enabled: yes
+    
+    - name: Install PHP
+      yum:
+        name:
+          - php
+          - php-mysql
+          - php-gd
+          - php-ldap
+          - php-odbc
+          - php-pear
+          - php-xml
+          - php-xmlrpc
+          - php-mbstring
+          - php-soap
+          - curl
+          - curl-devel
+        state: present
+    
+    - name: Install MariaDB
+      yum:
+        name:
+          - mariadb-server
+          - mariadb
+          - MySQL-python
+        state: present
+    
+    - name: Start and enable MariaDB
+      service:
+        name: mariadb
+        state: started
+        enabled: yes
+    
+    - name: Secure MariaDB installation
+      mysql_user:
+        name: root
+        host: "{{ item }}"
+        password: "{{ mysql_root_password }}"
+        login_unix_socket: /var/lib/mysql/mysql.sock
+        priv: "*.*:ALL,GRANT"
+      with_items:
+        - localhost
+        - 127.0.0.1
+        - ::1
+        - "{{ ansible_hostname }}"
+    
+    - name: Remove anonymous users
+      mysql_user:
+        name: ''
+        host_all: yes
+        state: absent
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+    
+    - name: Create database
+      mysql_db:
+        name: "{{ mysql_db_name }}"
+        state: present
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+    
+    - name: Create database user
+      mysql_user:
+        name: "{{ mysql_db_user }}"
+        password: "{{ mysql_db_password }}"
+        priv: "{{ mysql_db_name }}.*:ALL"
+        host: '%'
+        state: present
+        login_user: root
+        login_password: "{{ mysql_root_password }}"
+    
+    - name: Configure Apache virtual host
+      template:
+        src: templates/vhost.conf.j2
+        dest: /etc/httpd/conf.d/webapp.conf
+      notify: restart apache
+    
+    - name: Deploy test PHP page
+      copy:
+        content: |
+          <?php
+          phpinfo();
+          ?>
+          <h3>Database Connection Test</h3>
+          <?php
+          $conn = new mysqli('localhost', '{{ mysql_db_user }}', '{{ mysql_db_password }}', '{{ mysql_db_name }}');
+          if ($conn->connect_error) {
+              die("Connection failed: " . $conn->connect_error);
+          }
+          echo "Connected successfully to MySQL!";
+          ?>
+        dest: /var/www/html/index.php
+        owner: apache
+        group: apache
+        mode: 0644
+    
+    - name: Configure firewall for HTTP
+      firewalld:
+        service: http
+        permanent: yes
+        state: enabled
+      when: ansible_os_family == "RedHat"
+    
+    - name: Configure firewall for HTTPS
+      firewalld:
+        service: https
+        permanent: yes
+        state: enabled
+      when: ansible_os_family == "RedHat"
+    
+    - name: Set SELinux to allow HTTP
+      selinux:
+        policy: targeted
+        state: permissive
+      when: ansible_selinux.status == "enabled"
+    
+  handlers:
+    - name: restart apache
+      service:
+        name: httpd
+        state: restarted
